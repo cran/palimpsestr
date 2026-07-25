@@ -9,6 +9,7 @@ cat("Finds:", nrow(villa_romana), "\n")
 cat("Stratigraphic units:", length(unique(villa_romana$context)), "\n")
 cat("Material classes:", length(unique(villa_romana$class)), "\n")
 cat("Date range:", min(villa_romana$date_min), "to", max(villa_romana$date_max), "\n")
+cat("Mean taf_score:", round(mean(villa_romana$taf_score), 3), "\n")
 
 ## ----data-summary-------------------------------------------------------------
 cat("Material classes:\n")
@@ -80,6 +81,13 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
   gg_phase_profile(fit)
 }
 
+## ----model-plots, eval=FALSE--------------------------------------------------
+# fit <- fit_sef(demo_moderate, k = 3, context = "context", noise = TRUE)
+# gg_phase_composition(fit)        # per-phase class profile (heatmap)
+# gg_unit_coherence(fit)           # within-unit coherence
+# gg_outliers(fit)                 # intrusion ranking (noise posterior)
+# gg_direction(fit)                # residual vs latent finds
+
 ## ----intrusions---------------------------------------------------------------
 di <- detect_intrusions(fit)
 suspects <- di[di$intrusion_prob > 0.5, ]
@@ -113,15 +121,15 @@ tm <- phase_transition_matrix(fit)
 print(tm)
 
 ## ----validation---------------------------------------------------------------
-ari <- adjusted_rand_index(fit, villa_romana$true_phase)
+data(demo_moderate)
+fit_val <- fit_sef(demo_moderate, k = 3, tafonomy = "taf_score", context = "context", seed = 42)
+ari <- adjusted_rand_index(fit_val, demo_moderate$true_phase)
 cat("Adjusted Rand Index:", round(ari, 3), "\n")
+confusion_matrix(fit_val, demo_moderate$true_phase)
 
-## ----confusion----------------------------------------------------------------
-confusion_matrix(fit, villa_romana$true_phase)
-
-## ----gg-confusion, fig.cap="Confusion matrix heatmap. Strong diagonal = correct phase recovery. Off-diagonal cells indicate misattributed finds, often corresponding to bioturbated or redeposited material."----
+## ----gg-confusion, fig.cap="Confusion matrix heatmap on simulated data. Strong diagonal = correct phase recovery."----
 if (requireNamespace("ggplot2", quietly = TRUE)) {
-  gg_confusion(fit, villa_romana$true_phase)
+  gg_confusion(fit_val, demo_moderate$true_phase)
 }
 
 ## ----sensitivity--------------------------------------------------------------
@@ -135,19 +143,20 @@ sens <- do.call(rbind, lapply(names(configs), function(nm) {
   w <- configs[[nm]]
   f <- fit_sef(villa_romana, k = 4, weights = w, seed = 42,
                tafonomy = "taf_score", context = "context")
+  di <- detect_intrusions(f)
   data.frame(
     config = nm,
     pdi = pdi(f),
-    ari = adjusted_rand_index(f, villa_romana$true_phase),
     mean_entropy = mean(f$entropy, na.rm = TRUE),
+    n_intrusions = sum(di$intrusion_prob > 0.5),
     stringsAsFactors = FALSE
   )
 }))
 knitr::kable(sens, digits = 4,
-             caption = "Sensitivity of PDI, ARI, and mean entropy to weight configuration.")
+             caption = "Sensitivity of PDI, mean entropy, and intrusion count to weight configuration.")
 
 ## ----bootstrap----------------------------------------------------------------
-bs <- bootstrap_sef(fit, n_boot = 50, true_labels = villa_romana$true_phase, verbose = FALSE)
+bs <- bootstrap_sef(fit, n_boot = 50, verbose = FALSE)
 knitr::kable(bs, digits = 4,
              caption = "Bootstrap confidence intervals (50 replicates) for key model statistics.")
 
@@ -166,8 +175,10 @@ fit_h <- fit_sef(villa_romana, k = 4, harris = H,
                  n_init = 5, seed = 42)
 cat("PDI without Harris:", round(pdi(fit), 4), "\n")
 cat("PDI with Harris:   ", round(pdi(fit_h), 4), "\n")
-cat("ARI without Harris:", round(adjusted_rand_index(fit, villa_romana$true_phase), 4), "\n")
-cat("ARI with Harris:   ", round(adjusted_rand_index(fit_h, villa_romana$true_phase), 4), "\n")
+di_no <- detect_intrusions(fit)
+di_h  <- detect_intrusions(fit_h)
+cat("Intrusions without Harris:", sum(di_no$intrusion_prob > 0.5), "\n")
+cat("Intrusions with Harris:   ", sum(di_h$intrusion_prob > 0.5), "\n")
 
 ## ----harris-validate----------------------------------------------------------
 validate_phases_harris(fit)
@@ -192,6 +203,64 @@ report_sef(fit, lang = "it")
 ## ----interactive, eval=FALSE--------------------------------------------------
 # as_plotly(gg_phasefield(fit))
 # as_plotly(gg_intrusions(fit))
+
+## ----recommend-setup----------------------------------------------------------
+rec <- recommend_setup(villa_romana, context = "context", tafonomy = "taf_score")
+print(rec)
+
+## ----directional-intrusions, fig.cap = "Distribution of intrusion directions across stratigraphic units."----
+fit_vr <- fit_sef(villa_romana, k = 4, context = "context",
+                  tafonomy = "taf_score",
+                  class_scale = TRUE, taf_as_feature = TRUE)
+intr <- detect_intrusions(fit_vr)
+table(intr$direction, useNA = "ifany")
+head(intr[intr$direction == "younger_than_context", ])
+
+## ----type-longevity, fig.cap = "Posterior-weighted longevity envelope per cultural class."----
+tl <- type_longevity(fit_vr)
+head(tl[order(-tl$longevity_span), c("class", "longevity_min", "longevity_max", "longevity_span", "n_finds")])
+if (requireNamespace("ggplot2", quietly = TRUE)) gg_longevity(tl, fit_vr)
+
+## ----rcarbon-adapter, eval = requireNamespace("rcarbon", quietly = TRUE)------
+cal <- rcarbon::calibrate(x = c(2500, 2400, 2350), errors = c(30, 30, 30), verbose = FALSE)
+chrono_df <- chronology_from_rcarbon(cal, method = "hpd")
+chrono_df
+# Merge into your main data:
+# my_data <- merge(my_data, chrono_df, by = "id")
+# fit_sef(my_data, ...)
+
+## ----oxcal-adapter------------------------------------------------------------
+ranges <- data.frame(id = c("a", "b"), start = c(-700, -50), end = c(-600, 100))
+chronology_from_oxcal(ranges)
+
+## ----shiny-app, eval=FALSE----------------------------------------------------
+# launch_app()
+
+## ----eval=FALSE---------------------------------------------------------------
+# # Finds dated "BM2b" (50-year range) weight more than "BM" (300-year range)
+# fit <- fit_sef(data, k = 3, chrono_precision = TRUE)
+
+## ----eval=FALSE---------------------------------------------------------------
+# # Adds abs(tmid_find - tmid_context_mean) / max_range as a feature
+# fit <- fit_sef(data, k = 4, context = "context", residuality = TRUE)
+
+## ----eval=FALSE---------------------------------------------------------------
+# fit <- fit_sef(data, k = 4, class_scale = TRUE)
+
+## ----eval=FALSE---------------------------------------------------------------
+# fit <- fit_sef(data, k = 4, tafonomy = "taf_score", taf_as_feature = TRUE)
+
+## ----eval=FALSE---------------------------------------------------------------
+# fit <- fit_sef(data, k = 4, subclass = "subtype")
+
+## ----eval=FALSE---------------------------------------------------------------
+# fit <- fit_sef(data, k = 4,
+#                tafonomy = "taf_score", context = "context",
+#                chrono_precision = TRUE,
+#                taf_as_feature = TRUE,
+#                residuality = TRUE,
+#                class_scale = TRUE,
+#                subclass = "subtype")
 
 ## ----eval=FALSE---------------------------------------------------------------
 # # install.packages("remotes")

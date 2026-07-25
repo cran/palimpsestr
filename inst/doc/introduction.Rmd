@@ -14,7 +14,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height
                       warning = FALSE, message = FALSE)
 ```
 
-*Archaeological palimpsests --- deposits in which material from multiple occupation phases is superimposed and partially intermixed --- represent one of the most persistent analytical challenges in field archaeology. The **palimpsestr** R package implements the Stratigraphic Entanglement Field (SEF) framework, a probabilistic method for decomposing palimpsests into latent depositional phases by jointly modelling four evidence domains: spatial proximity, vertical distribution, chronological overlap, and cultural similarity. The package provides a diagonal-covariance Gaussian mixture model fitted via Expectation-Maximisation, augmented with taphonomic weighting and stratigraphic entanglement penalties. Three interpretable diagnostics --- the Stratigraphic Entanglement Index (SEI), Excavation Stratigraphic Energy (ESE), and Palimpsest Dissolution Index (PDI) --- allow practitioners to assess deposit coherence, detect intrusive finds, and evaluate overall phase separability. This article describes the methodology and demonstrates a complete analytical workflow on a realistic multi-period Roman villa dataset.*
+*Archaeological palimpsests --- deposits in which material from multiple occupation phases is superimposed and partially intermixed --- represent one of the most persistent analytical challenges in field archaeology. The **palimpsestr** R package implements the Stratigraphic Entanglement Field (SEF) framework, a probabilistic method for decomposing palimpsests into latent depositional phases by jointly modelling four evidence domains: spatial proximity, vertical distribution, chronological overlap, and cultural similarity. The package provides a mixed-type finite mixture model --- a diagonal-covariance Gaussian over the numeric features combined with a per-phase categorical distribution over the cultural class --- fitted via Expectation-Maximisation, augmented with taphonomic weighting, a uniform noise/outlier component, and stratigraphic entanglement constraints. Three interpretable diagnostics --- the Stratigraphic Entanglement Index (SEI), Excavation Stratigraphic Energy (ESE), and Palimpsest Dissolution Index (PDI) --- allow practitioners to assess deposit coherence, detect intrusive finds, and evaluate overall phase separability. This article describes the methodology and demonstrates a complete analytical workflow on a realistic multi-period Roman villa dataset.*
 
 ## Introduction
 
@@ -67,7 +67,7 @@ Three statistics summarise different aspects of the decomposition:
 
 ## The Dataset: Villa Romana
 
-We demonstrate the complete analytical workflow using `villa_romana`, a realistic multi-period Roman villa dataset included in the package. It simulates 300 finds from a villa with 4 occupation phases across 18 stratigraphic units, incorporating realistic post-depositional disturbances.
+We demonstrate the complete analytical workflow using `villa_romana`, a real archaeological dataset from Poggio Gramignano (Lugnano in Teverina, TR), a multi-period Roman villa with an annexed Late Antique infant cemetery. The dataset contains 615 inventoried finds from 54 stratigraphic units, with taphonomic scores assigned by the excavator.
 
 ```{r load-data}
 library(palimpsestr)
@@ -76,18 +76,23 @@ cat("Finds:", nrow(villa_romana), "\n")
 cat("Stratigraphic units:", length(unique(villa_romana$context)), "\n")
 cat("Material classes:", length(unique(villa_romana$class)), "\n")
 cat("Date range:", min(villa_romana$date_min), "to", max(villa_romana$date_max), "\n")
+cat("Mean taf_score:", round(mean(villa_romana$taf_score), 3), "\n")
 ```
 
-The four phases represent:
+The site spans eight archaeological periods:
 
-| Phase | Period | Chronology |
-|:------|:-------|:-----------|
-| 1 | Republican | 2nd--1st c. BCE |
-| 2 | Early Imperial | 1st--2nd c. CE |
-| 3 | Late Imperial | 3rd--4th c. CE |
-| 4 | Late Antique | 5th--6th c. CE |
+| Period | Chronology | Description |
+|:-------|:-----------|:------------|
+| 10 | 650--350 BCE | Pre-Roman (foundation pits) |
+| 9 | 30 BCE--80 CE | Augustan--Flavian (villa construction) |
+| 8 | 80--137 CE | Flavian |
+| 7 | 138--179 CE | Antonine--Severan |
+| 6 | 180--324 CE | Severan--Late Antique |
+| 5 | 324--425 CE | Late Antique |
+| 4 | 425--450 CE | Late Antique (cemetery) |
+| 3 | 450--550 CE | Late Antique--Early Medieval |
 
-The dataset includes realistic disturbances: bioturbation (8% vertical displacement), construction cuts (5% stratigraphic intrusions), and residual pottery (3% old material in younger contexts).
+The deposit includes levelling fills (US 76, 117, 118), backfills, and redeposited material, reflected in the taphonomic scores (taf_score: 0.5 for disturbed, 0.7 for redeposited, 1.0 for in situ).
 
 ```{r data-summary}
 cat("Material classes:\n")
@@ -204,6 +209,16 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
 
 The vertical profile confirms the expected stratigraphic ordering: earlier phases occupy deeper strata, later phases are shallower.
 
+## Model-output diagnostic plots
+
+```{r model-plots, eval=FALSE}
+fit <- fit_sef(demo_moderate, k = 3, context = "context", noise = TRUE)
+gg_phase_composition(fit)        # per-phase class profile (heatmap)
+gg_unit_coherence(fit)           # within-unit coherence
+gg_outliers(fit)                 # intrusion ranking (noise posterior)
+gg_direction(fit)                # residual vs latent finds
+```
+
 ## Intrusion Analysis
 
 The `detect_intrusions()` function computes a composite intrusion probability for each find, combining entropy, ESE, and SEI connectivity into a single score.
@@ -261,29 +276,27 @@ High off-diagonal values indicate zones of contact between phases. This is expec
 
 ## Model Validation
 
-When true phase assignments are known (e.g., from simulation or independently dated contexts), palimpsestr provides two validation metrics:
-
-- **Adjusted Rand Index (ARI)**: measures agreement between estimated and true phases, corrected for chance. Values near 1 indicate perfect agreement; values near 0 indicate random agreement.
-- **Confusion matrix**: cross-tabulates estimated versus true phases, with automatic reordering to maximise diagonal agreement.
+When true phase assignments are known (e.g., from simulation), palimpsestr provides validation metrics. We demonstrate with the simulated `demo_moderate` dataset:
 
 ```{r validation}
-ari <- adjusted_rand_index(fit, villa_romana$true_phase)
+data(demo_moderate)
+fit_val <- fit_sef(demo_moderate, k = 3, tafonomy = "taf_score", context = "context", seed = 42)
+ari <- adjusted_rand_index(fit_val, demo_moderate$true_phase)
 cat("Adjusted Rand Index:", round(ari, 3), "\n")
+confusion_matrix(fit_val, demo_moderate$true_phase)
 ```
 
-```{r confusion}
-confusion_matrix(fit, villa_romana$true_phase)
-```
-
-```{r gg-confusion, fig.cap="Confusion matrix heatmap. Strong diagonal = correct phase recovery. Off-diagonal cells indicate misattributed finds, often corresponding to bioturbated or redeposited material."}
+```{r gg-confusion, fig.cap="Confusion matrix heatmap on simulated data. Strong diagonal = correct phase recovery."}
 if (requireNamespace("ggplot2", quietly = TRUE)) {
-  gg_confusion(fit, villa_romana$true_phase)
+  gg_confusion(fit_val, demo_moderate$true_phase)
 }
 ```
 
-## Sensitivity Analysis of SEI Weights
+For the real Poggio Gramignano data, no ground truth is available. Validation relies on archaeological coherence: the model should recover phases consistent with the site periodisation, and flag known disturbed contexts (levelling fills, backfills) as mixed.
 
-The SEI combines four evidence domains (spatial, vertical, temporal, cultural) with configurable weights. To assess how weight choices affect the results, we compare three configurations:
+## Sensitivity Analysis of Domain Weights
+
+The model combines four evidence domains (spatial, vertical, temporal, cultural) with configurable weights `c(ws, wz, wt, wc)`. Since version 0.14.0 these weights scale the corresponding feature dimensions and therefore enter the mixture likelihood directly (in earlier versions they affected only the SEI matrix). To assess how weight choices affect the results, we compare three configurations:
 
 ```{r sensitivity}
 configs <- list(
@@ -296,26 +309,27 @@ sens <- do.call(rbind, lapply(names(configs), function(nm) {
   w <- configs[[nm]]
   f <- fit_sef(villa_romana, k = 4, weights = w, seed = 42,
                tafonomy = "taf_score", context = "context")
+  di <- detect_intrusions(f)
   data.frame(
     config = nm,
     pdi = pdi(f),
-    ari = adjusted_rand_index(f, villa_romana$true_phase),
     mean_entropy = mean(f$entropy, na.rm = TRUE),
+    n_intrusions = sum(di$intrusion_prob > 0.5),
     stringsAsFactors = FALSE
   )
 }))
 knitr::kable(sens, digits = 4,
-             caption = "Sensitivity of PDI, ARI, and mean entropy to weight configuration.")
+             caption = "Sensitivity of PDI, mean entropy, and intrusion count to weight configuration.")
 ```
 
-The results show that the model is reasonably robust to weight variation, though emphasising the most informative domain for a given site can improve performance. The `optimize_weights()` function provides a data-driven approach to weight selection via cross-validated log-likelihood.
+Because the weights now reshape the feature space, they genuinely change the recovered phases — emphasising the most informative domain for a given site improves separability, while down-weighting a noisy domain reduces spurious structure. The `optimize_weights()` function provides a data-driven approach to weight selection via cross-validated held-out log-likelihood; it fits under `var_structure = "spherical"` (the structure under which the weights are statistically identifiable) and corrects for the Jacobian of the weighting so that configurations are directly comparable. The returned weights are intended to be used with `fit_sef(..., var_structure = "spherical")`.
 
 ## Bootstrap Confidence Intervals
 
 Uncertainty on key statistics can be quantified via bootstrap resampling:
 
 ```{r bootstrap}
-bs <- bootstrap_sef(fit, n_boot = 50, true_labels = villa_romana$true_phase, verbose = FALSE)
+bs <- bootstrap_sef(fit, n_boot = 50, verbose = FALSE)
 knitr::kable(bs, digits = 4,
              caption = "Bootstrap confidence intervals (50 replicates) for key model statistics.")
 ```
@@ -341,8 +355,10 @@ fit_h <- fit_sef(villa_romana, k = 4, harris = H,
                  n_init = 5, seed = 42)
 cat("PDI without Harris:", round(pdi(fit), 4), "\n")
 cat("PDI with Harris:   ", round(pdi(fit_h), 4), "\n")
-cat("ARI without Harris:", round(adjusted_rand_index(fit, villa_romana$true_phase), 4), "\n")
-cat("ARI with Harris:   ", round(adjusted_rand_index(fit_h, villa_romana$true_phase), 4), "\n")
+di_no <- detect_intrusions(fit)
+di_h  <- detect_intrusions(fit_h)
+cat("Intrusions without Harris:", sum(di_no$intrusion_prob > 0.5), "\n")
+cat("Intrusions with Harris:   ", sum(di_h$intrusion_prob > 0.5), "\n")
 ```
 
 ### Validate phases against stratigraphy
@@ -415,6 +431,85 @@ as_plotly(gg_intrusions(fit))
 
 The SEF framework does not replace the Harris Matrix. Rather, it extends it. The Harris Matrix remains indispensable for documenting observed physical relationships between depositional units. What palimpsestr adds is a quantitative, probabilistic layer of analysis that operates on find-level data within those units --- precisely the scale at which palimpsest formation is most problematic.
 
+## Setup recommendations (v0.13.0)
+
+Real-world archaeological datasets often have subtle structural properties
+that strongly affect which `fit_sef()` flags should be enabled --- for
+example, coordinates assigned at the unit centroid rather than per find,
+chronology inherited from the unit's archaeological period, highly
+imbalanced class distributions, or informative taphonomic scores.
+The `recommend_setup()` helper inspects a dataset and returns the
+suggested flags plus diagnostic warnings:
+
+```{r recommend-setup}
+rec <- recommend_setup(villa_romana, context = "context", tafonomy = "taf_score")
+print(rec)
+```
+
+For `villa_romana` the helper detects that (i) coordinates are at unit
+centroid, (ii) chronology is US-tied (every find inherits its unit's
+period), (iii) taphonomic scores are informative (range 0.30--1.00),
+and that the empirically optimal setup is `class_scale = TRUE` plus
+`taf_as_feature = TRUE`. The same call also issues an explicit warning
+that `detect_intrusions()` direction will be `in_context` for every
+row on this dataset --- directional diagnostics require per-find
+typological dating, not unit-level chronology.
+
+## Directional intrusion diagnostics (v0.13.0)
+
+```{r directional-intrusions, fig.cap = "Distribution of intrusion directions across stratigraphic units."}
+fit_vr <- fit_sef(villa_romana, k = 4, context = "context",
+                  tafonomy = "taf_score",
+                  class_scale = TRUE, taf_as_feature = TRUE)
+intr <- detect_intrusions(fit_vr)
+table(intr$direction, useNA = "ifany")
+head(intr[intr$direction == "younger_than_context", ])
+```
+
+The `direction` column distinguishes **older-than-context** finds (residuals
+redeposited from earlier deposits) from **younger-than-context** finds
+(latent intrusions, often signalling unrecognised cuts and refills).
+The `chrono_gap` column gives the signed mismatch in years.
+
+## Type longevity (v0.13.0)
+
+```{r type-longevity, fig.cap = "Posterior-weighted longevity envelope per cultural class."}
+tl <- type_longevity(fit_vr)
+head(tl[order(-tl$longevity_span), c("class", "longevity_min", "longevity_max", "longevity_span", "n_finds")])
+if (requireNamespace("ggplot2", quietly = TRUE)) gg_longevity(tl, fit_vr)
+```
+
+Long-lived classes (e.g. `tegula`, `dolium`) span multiple phases
+with non-negligible posterior weight; short-lived classes are confined
+to a single phase.
+
+## Calibrated radiocarbon and OxCal import (v0.13.0, v0.19.0)
+
+```{r rcarbon-adapter, eval = requireNamespace("rcarbon", quietly = TRUE)}
+cal <- rcarbon::calibrate(x = c(2500, 2400, 2350), errors = c(30, 30, 30), verbose = FALSE)
+chrono_df <- chronology_from_rcarbon(cal, method = "hpd")
+chrono_df
+# Merge into your main data:
+# my_data <- merge(my_data, chrono_df, by = "id")
+# fit_sef(my_data, ...)
+```
+
+The adapter takes calibrated probability densities from
+`rcarbon::calibrate()` and returns the chronological-interval columns
+(`date_min`, `date_max`, `date_mid`) used by `fit_sef()`. Three
+reduction methods are available: HPD (default), median+IQR, and
+weighted mean +/- 2 SD.
+
+Since v0.19.0, `chronology_from_oxcal()` provides the same service for
+OxCal-modelled dates. It accepts either an `oxcAAR::oxcalCalibrate()` result
+(reduced by the same three methods) or a generic data.frame of calibrated
+`start`/`end` ranges exported from OxCal:
+
+```{r oxcal-adapter}
+ranges <- data.frame(id = c("a", "b"), start = c(-700, -50), end = c(-600, 100))
+chronology_from_oxcal(ranges)
+```
+
 ## Model Limitations and Methodological Notes
 
 ### Diagonal Covariance Assumption
@@ -444,6 +539,74 @@ The `cv_sef()` and `optimize_weights()` functions standardise test data using th
 ### Scalability
 
 The SEI and ESE matrices are $O(n^2)$ in memory. For datasets exceeding ~2000 finds, use `sei_sparse()` or the `max_dist` parameter in `sei_matrix()` to limit computation to spatial neighbours.
+
+## Interactive Shiny Dashboard
+
+palimpsestr includes a built-in Shiny application for interactive analysis. The dashboard supports CSV upload, SQLite and PostgreSQL connections, and provides all diagnostic plots, tables, and maps in a point-and-click interface.
+
+```{r shiny-app, eval=FALSE}
+launch_app()
+```
+
+The app has six tabs: Data Input (CSV/SQLite/PostgreSQL with column mapping), Analysis (parameter selection and model fitting), Results (interactive plots via plotly), Tables (phase assignments, intrusions, US purity), Maps (overlay on excavation plan geometries), and Report (interpretive report generation and CSV/ZIP download).
+
+## Advanced Feature Space Options
+
+Version 0.12.0 introduces five optional improvements to the feature space that address limitations observed in real-data testing (Poggio Gramignano villa, Solarolo terramare).
+
+### Chronological Precision Weighting
+
+Finds with precise dating (narrow date range) should contribute more to temporal clustering than finds with generic dating. When `chrono_precision = TRUE`, the feature `1/tspan` is added, giving higher weight to precisely dated finds.
+
+```{r eval=FALSE}
+# Finds dated "BM2b" (50-year range) weight more than "BM" (300-year range)
+fit <- fit_sef(data, k = 3, chrono_precision = TRUE)
+```
+
+### Residuality Detection
+
+When a find's dating is inconsistent with its stratigraphic context (e.g., Late Antique ceramic in a Pre-Roman pit fill), the `residuality` feature captures this mismatch. Requires `context`.
+
+```{r eval=FALSE}
+# Adds abs(tmid_find - tmid_context_mean) / max_range as a feature
+fit <- fit_sef(data, k = 4, context = "context", residuality = TRUE)
+```
+
+### Class Scaling
+
+By default, one-hot encoded class columns (0/1) are not scaled, causing them to dominate the clustering when many classes are present. `class_scale = TRUE` multiplies one-hot columns by $1/\sqrt{n_{classes}}$, putting their total energy on par with a single numeric feature.
+
+```{r eval=FALSE}
+fit <- fit_sef(data, k = 4, class_scale = TRUE)
+```
+
+### Taphonomic Score as Feature
+
+In addition to using `taf_score` as a weight in the EM algorithm, it can be added as an explicit feature dimension, so that finds with similar taphonomic conditions cluster together.
+
+```{r eval=FALSE}
+fit <- fit_sef(data, k = 4, tafonomy = "taf_score", taf_as_feature = TRUE)
+```
+
+### Sub-class Encoding
+
+When finer typological distinctions are available (e.g., "ceramic_impasto" vs "ceramic_sigillata" instead of just "ceramic"), the `subclass` parameter uses them for one-hot encoding without changing the main `class` column.
+
+```{r eval=FALSE}
+fit <- fit_sef(data, k = 4, subclass = "subtype")
+```
+
+### Using All Five Together
+
+```{r eval=FALSE}
+fit <- fit_sef(data, k = 4,
+               tafonomy = "taf_score", context = "context",
+               chrono_precision = TRUE,
+               taf_as_feature = TRUE,
+               residuality = TRUE,
+               class_scale = TRUE,
+               subclass = "subtype")
+```
 
 ## Conclusion
 

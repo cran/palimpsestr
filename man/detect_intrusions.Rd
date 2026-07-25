@@ -4,17 +4,32 @@
 \alias{detect_intrusions}
 \title{Detect potentially intrusive observations}
 \usage{
-detect_intrusions(object)
+detect_intrusions(object, envelope = c(0.05, 0.95), intrusion_threshold = 0.5)
 }
 \arguments{
 \item{object}{A \code{sef_fit} object.}
+
+\item{envelope}{Numeric vector of two probabilities giving the quantiles
+of the other finds' dating bounds used as the leave-one-out unit
+envelope for the directional classification. The default
+\code{c(0.05, 0.95)} is robust to a single chronological outlier within
+the context; use \code{c(0, 1)} for the strict min/max envelope used
+prior to v0.14.0.}
+
+\item{intrusion_threshold}{Probability above which a find counts as flagged for the \code{intrusion_type} classification (default: 0.5).}
 }
 \value{
-A data.frame with columns \code{id} and \code{intrusion_prob}.
+A data.frame with columns \code{id}, \code{intrusion_prob},
+\code{direction} (factor with levels \code{older_than_context},
+\code{in_context}, \code{younger_than_context}), and \code{chrono_gap}
+(numeric, signed offset in years).
+The data.frame also carries an \code{intrusion_type} factor combining the intrusion magnitude with the direction: \code{not_flagged}, \code{residual} (flagged and older-than-context), \code{latent_feature} (flagged and younger-than-context), or \code{outlier_in_context}.
 }
 \description{
-Combines rescaled entropy, energy, and inverse local SEI into a composite
-intrusion probability score.
+Returns a per-find intrusion probability. When the model was fitted with
+\code{noise = TRUE}, \code{intrusion_prob} is the posterior probability of
+the uniform noise component (a genuine outlier probability). Otherwise it is
+the heuristic composite of rescaled entropy, energy, and inverse local SEI.
 }
 \examples{
 x <- archaeo_sim(n = 60, k = 2, seed = 1)
@@ -23,13 +38,17 @@ di <- detect_intrusions(fit)
 head(di[order(di$intrusion_prob, decreasing = TRUE), ])
 }
 \seealso{
-\code{\link{gg_intrusions}}, \code{\link{fit_sef}}
+\code{\link{gg_intrusions}}, \code{\link{fit_sef}},
+\code{\link{type_longevity}}
 
-Other diagnostics: 
-\code{\link{as_phase_table}()},
-\code{\link{ese}()},
-\code{\link{pdi}()},
-\code{\link{phase_diagnostic_table}()},
-\code{\link{predict_phase}()}
+Other diagnostics:
+\code{\link[=as_phase_table]{as_phase_table()}},
+\code{\link[=ese]{ese()}},
+\code{\link[=pdi]{pdi()}},
+\code{\link[=phase_composition]{phase_composition()}},
+\code{\link[=phase_diagnostic_table]{phase_diagnostic_table()}},
+\code{\link[=predict_phase]{predict_phase()}},
+\code{\link[=recommend_setup]{recommend_setup()}},
+\code{\link[=type_longevity]{type_longevity()}}
 }
 \concept{diagnostics}

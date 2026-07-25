@@ -17,7 +17,20 @@ fit_sef(
   seed = 1,
   em_iter = 100,
   em_tol = 1e-05,
-  n_init = 1
+  n_init = 5,
+  chrono_precision = FALSE,
+  taf_as_feature = FALSE,
+  residuality = FALSE,
+  class_scale = FALSE,
+  subclass = NULL,
+  var_structure = c("diagonal", "spherical"),
+  class_model = c("multinomial", "gaussian"),
+  class_smoothing = 1,
+  chrono_uncertainty = FALSE,
+  strat_dynamic = FALSE,
+  strat_beta = 1,
+  noise = FALSE,
+  noise_prior = 0.05
 )
 }
 \arguments{
@@ -37,7 +50,13 @@ fit_sef(
 
 \item{k}{Integer number of phases to estimate.}
 
-\item{weights}{Named numeric vector with components \code{ws}, \code{wz}, \code{wt}, \code{wc}.}
+\item{weights}{Named numeric vector with components \code{ws}, \code{wz},
+\code{wt}, \code{wc} (all strictly positive). Since v0.14.0 the weights
+scale the standardised feature dimensions (\code{ws}: planar coordinates,
+\code{wz}: depth, \code{wt}: chronology-derived features, \code{wc}:
+class block) and therefore enter the mixture likelihood, in addition to
+weighting the SEI components. \code{\link{optimize_weights}} can select
+them by cross-validation.}
 
 \item{seed}{Random seed for reproducibility.}
 
@@ -46,7 +65,90 @@ fit_sef(
 \item{em_tol}{Convergence tolerance on the log-likelihood.}
 
 \item{n_init}{Number of random initialisations. The run with the
-highest log-likelihood is retained (default: 1).}
+highest EM objective is retained (default: 5). The EM objective is
+multimodal, so a single initialisation risks a poor local optimum.}
+
+\item{chrono_precision}{Logical. If TRUE, add 1/tspan as a feature
+giving higher weight to precisely dated finds (default: FALSE).}
+
+\item{taf_as_feature}{Logical. If TRUE and \code{tafonomy} is provided,
+include taf_score as an additional feature dimension (default: FALSE).}
+
+\item{residuality}{Logical. If TRUE and \code{context} is provided,
+add a residuality score measuring chronological mismatch between
+each find and its context mean (default: FALSE).}
+
+\item{class_scale}{Logical. If TRUE, scale one-hot class columns by
+\code{1/sqrt(n_classes)} so their total energy is comparable to a
+single numeric feature (default: FALSE).}
+
+\item{subclass}{Optional column name for sub-class labels. If provided,
+used instead of \code{class} for one-hot encoding in the feature matrix.}
+
+\item{var_structure}{Either \code{"diagonal"} (default) for free
+per-dimension component variances, or \code{"spherical"} for one shared
+variance per component in the weighted feature space. Free diagonal
+variances absorb any rescaling of the feature columns, so the domain
+\code{weights} influence a diagonal fit only through the
+initialisation; under \code{"spherical"} the weights define the
+relative precision of the dimensions, are identifiable, and can be
+selected by \code{\link{optimize_weights}}.}
+
+\item{class_model}{Either \code{"multinomial"} (default) or
+\code{"gaussian"}. Under \code{"multinomial"} the class (or
+\code{subclass}) label is modelled as a per-phase categorical
+distribution, giving a Gaussian-times-multinomial mixed-type mixture.
+Under \code{"gaussian"} (the behaviour up to v0.14.0) the class label is
+one-hot encoded into the Gaussian feature block; because zero/one dummies
+make finds of different classes almost perfectly separable, that model
+tends to produce over-confident assignments (entropy near 0, PDI near 1).
+The multinomial model is recommended; the Gaussian model is retained for
+backward compatibility.}
+
+\item{class_smoothing}{Non-negative Dirichlet pseudo-count for the
+categorical class probabilities under \code{class_model = "multinomial"}
+(default: 1). The pseudo-count is shrunk towards the global class
+frequencies, keeping every per-phase class probability strictly positive;
+larger values pull the phase class profiles towards the overall
+distribution, \code{0} removes the shrinkage entirely.}
+
+\item{chrono_uncertainty}{Logical (default \code{FALSE}). If \code{TRUE},
+the dating interval width of each find is propagated into the likelihood:
+the mid-date is treated as observed with a measurement variance
+\code{(date_max - date_min)^2 / 12} (a uniform prior over the interval),
+added to the temporal dimension's component variance in the E-step and
+removed from the component variance estimate by moment deconvolution in
+the M-step. Finds with wide dating ranges then pull the temporal
+centroids less and carry their chronological uncertainty into the phase
+probabilities. Unlike \code{chrono_precision} (which adds \code{1/tspan}
+as an extra feature), this is a model-based treatment of the dating
+uncertainty.}
+
+\item{strat_dynamic}{Logical (default \code{FALSE}). If \code{TRUE} and
+\code{context} is provided, the stratigraphic constraint is applied as a
+Neighborhood-EM / hidden-Markov-random-field term recomputed from the
+current phase posteriors at every E-step, instead of the static penalty
+frozen from the initial clustering. Each find is rewarded for sharing the
+phase of its stratigraphic-unit neighbours, encouraging units to stay
+coherent as the fit evolves (Ambroise & Govaert, 1997). Any \code{harris}
+penalty continues to be applied statically.}
+
+\item{strat_beta}{Non-negative strength of the dynamic stratigraphic field
+(default 1); only used when \code{strat_dynamic = TRUE}. \code{0} disables
+the field.}
+
+\item{noise}{Logical (default \code{FALSE}). If \code{TRUE}, a uniform
+background ("noise") component is added to the mixture (Fraley & Raftery,
+1998). Finds that fit no Gaussian phase accumulate posterior probability
+on it, so the fit stores a \code{noise_prob} vector that is a genuine
+posterior probability of being an outlier/intrusion (used by
+\code{\link{detect_intrusions}} in place of the heuristic composite
+score), and extreme finds are kept out of the phase centroid and variance
+estimates. The reported \code{phase_prob} is then the distribution over
+phases conditional on a find not being noise.}
+
+\item{noise_prior}{Initial mixing weight of the noise component, strictly
+between 0 and 1 (default 0.05); only used when \code{noise = TRUE}.}
 }
 \value{
 An S3 object of class \code{sef_fit}.
@@ -70,9 +172,9 @@ summary(fit)
 \code{\link{archaeo_sim}}, \code{\link{compare_k}},
 \code{\link{pdi}}, \code{\link{detect_intrusions}}
 
-Other fitting: 
-\code{\link{compare_k}()},
-\code{\link{reorder_phases}()},
-\code{\link{sef_summary}()}
+Other fitting:
+\code{\link[=compare_k]{compare_k()}},
+\code{\link[=reorder_phases]{reorder_phases()}},
+\code{\link[=sef_summary]{sef_summary()}}
 }
 \concept{fitting}
