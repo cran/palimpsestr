@@ -1,7 +1,7 @@
-2e2d0a8f870307e9602cfb99abd0a23e *DESCRIPTION
+89f8d0a2a7acfb2431bb47e4b5d12a70 *DESCRIPTION
 49412ad7ad9eaf61a0a94c68f5206114 *LICENSE
 af707e8cdf7a3a687e0552e4e0b37d54 *NAMESPACE
-ae3d84fe16c0d953f45e23ce1b6fa5e2 *NEWS.md
+eb830951831285311220eee3f7c134c7 *NEWS.md
 7409bde2cc56460694ed91411c413233 *R/app.R
 ccdf54cef652128c6532272c7c29622b *R/bootstrap.R
 c62936eda4e946b59cf92386c6da26d1 *R/chronology.R
@@ -11,7 +11,7 @@ ea4d0d258007615645bdfb9d83daaba4 *R/cv.R
 56b930c3db8fa2076de98b1519b66b17 *R/diagnostics.R
 505e11cde2040a35b59bb6a0fa0dec2a *R/ese.R
 c331e10812b64e1eae7ca5740a766a15 *R/export.R
-c7dc7e2da5b28beb7f4b8ee71479c737 *R/export_report.R
+1dc0c931d1632e578193ed782403c985 *R/export_report.R
 f47d986afd037e5f4ed975614fdb91f9 *R/fit.R
 788e8819667ef93a49d2cef4bfeab71d *R/gg_model_plots.R
 f69d6e684addcc7d613fc00b4c3367e3 *R/gg_plots.R
@@ -37,7 +37,7 @@ b84bb468e3b1e6837a381135c3314e0f *README.md
 7517f50d7f29470d0abb52d723ded9ad *inst/CITATION
 55a6ed78bfc033bb5e28236b9edb0ecc *inst/doc/introduction.R
 d51cfb2b2d82c2da252a01266c115de6 *inst/doc/introduction.Rmd
-ae7b1906cd2b0180cdc12b80f6b3c5cf *inst/doc/introduction.html
+605f99aff524929508979c7397ee1cbf *inst/doc/introduction.html
 d72f17f90c46ed6edbb469a47846b885 *inst/rmarkdown/sef_report.Rmd
 a8448aaccc3dfad2d3bb66f1c5e364a0 *inst/shiny/palimpsestr_app/app.R
 8465aef606451951a0e98bc4f65ee4c8 *man/adjusted_rand_index.Rd
@@ -116,7 +116,7 @@ b4935ba83d99efcf76f1b2aab7b6eb43 *tests/testthat/test-bootstrap.R
 e0e14f541ded3522c01cd6d66f6efef3 *tests/testthat/test-cv.R
 9bfce49cb82723a2dc56e4371a9f690a *tests/testthat/test-directional-intrusions.R
 ee8a0500654f1082ff248eabbd435733 *tests/testthat/test-em-robustness.R
-2e668a9511e5a7c4b80a8628c856b7e3 *tests/testthat/test-export-report.R
+66949f3f0dbec76eb8cf2ff59b5e3ff1 *tests/testthat/test-export-report.R
 2cc3609215a5fc1d4fede01ac3afb7c2 *tests/testthat/test-export.R
 28fa5d46ad28e3c37d922819c565d44d *tests/testthat/test-feature-improvements.R
 926e9472eb53d9b01cff29bf68e1930f *tests/testthat/test-gg-model-plots.R

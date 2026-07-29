@@ -1,7 +1,7 @@
 Package: palimpsestr
 Type: Package
 Title: Probabilistic Decomposition of Archaeological Palimpsests
-Version: 0.24.0
+Version: 0.24.1
 Authors@R: 
     c(person(given = "Enzo",
              family = "Cocca",
@@ -34,8 +34,8 @@ Config/testthat/edition: 3
 VignetteBuilder: knitr
 NeedsCompilation: no
 Config/roxygen2/version: 8.0.0
-Packaged: 2026-07-25 15:45:43 UTC; enzo
+Packaged: 2026-07-29 09:10:52 UTC; enzo
 Author: Enzo Cocca [aut, cre] (ORCID: <https://orcid.org/0000-0002-8096-2810>)
 Maintainer: Enzo Cocca <enzo.ccc@gmail.com>
 Repository: CRAN
-Date/Publication: 2026-07-25 17:00:02 UTC
+Date/Publication: 2026-07-29 13:30:02 UTC
